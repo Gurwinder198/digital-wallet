@@ -1,0 +1,76 @@
+# docker compose up        -> Postgres, migrations, the API on :3000 and the background worker
+# docker compose --profile test run --rm tests   -> the whole test suite against the same Postgres
+name: digital-wallet
+
+x-app: &app
+  build: .
+  image: digital-wallet:latest
+  environment: &app-env
+    DATABASE_URL: postgres://postgres:postgres@db:5432/wallet
+    ADMIN_KEY: ${ADMIN_KEY:-dev-admin-key}
+    APP_TIMEZONE: Asia/Kolkata
+    LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: wallet
+    command: ["postgres", "-c", "max_connections=300"]
+    ports:
+      - "${DB_PORT:-5433}:5432"   # 5433 on the host so it does not clash with a local Postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wallet"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *app
+    command: ["node", "dist/src/migrate.js"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: ["node", "dist/src/index.js"]
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: ["node", "dist/src/worker.js"]
+    environment:
+      <<: *app-env
+      NIGHTLY_CRON: ${NIGHTLY_CRON:-30 2 * * *}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  tests:
+    <<: *app
+    profiles: ["test"]
+    command: ["npx", "vitest", "run"]
+    environment:
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@db:5432/postgres
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
