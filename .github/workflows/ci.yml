@@ -20,8 +20,8 @@ jobs:
     env:
       TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -33,11 +33,16 @@ jobs:
   compose:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: docker compose up starts Postgres, the API and the worker
         run: |
           docker compose up -d --build --wait api worker
           curl -fsS localhost:3000/health
           docker compose exec -T api node dist/scripts/demo.js
           docker compose --profile test run --rm tests
-          docker compose down -v
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
