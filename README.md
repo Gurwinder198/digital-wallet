@@ -253,7 +253,11 @@ End to end, all rules together add **~0.7 ms** at the median to a transfer (2.3 
 
 `.github/workflows/ci.yml` runs the suite against a Postgres 16 service, then brings the stack up with `docker compose up --wait`, runs the demo against it, and runs the tests inside Compose.
 
-## Demo video (5 minutes): shot list
+## Demo video
+
+**[Watch the demo (4 min 16 s, narrated)](docs/demo/digital-wallet-demo.mp4)**: one transfer end to end, one retry, one held transfer, one reconciliation run, one statement Q&A answer, plus the stampede. Every screen shows real output captured from the running API, the test suite and the GitHub Actions log.
+
+### Shot list, to record it yourself
 
 `docker compose exec api node dist/scripts/demo.js` walks through all five steps against the live API, printing every request and response. Set `DEMO_PAUSE_MS=1500` to slow it down for recording.
 
